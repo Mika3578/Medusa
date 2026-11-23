@@ -577,3 +577,20 @@ def test_anime_absolute_episode_ranges_are_not_month_year(release_name, show_typ
     assert isinstance(absolute, list)
     assert absolute[0] in (1, 13)
     assert absolute[-1] in (24, 26)
+
+
+@pytest.mark.parametrize('release_name,season,episode', [
+    # A number introduced by a season/episode keyword is explicit numbering,
+    # not the month of a MM.YYYY monthly pack.
+    ('Show.Name.Season.12.2023.720p.HDTV.x264-GROUP', 12, None),
+    ('Show.Name.Season.5.2016.720p.HDTV.x264-GROUP', 5, None),
+    ('Show.Name.Saison.05.2016.FRENCH.720p.HDTV.x264-GROUP', 5, None),
+    ('Show.Name.Season.12.Episode.3.2023.720p.HDTV.x264-GROUP', 12, 3),
+    ('Show Name Season 2 Episode 11 2019 720p HDTV x264-GROUP', 2, 11),
+])
+def test_keyword_numbering_is_not_replaced_by_month_year(release_name, season, episode):
+    result = guessit_parser.guessit(release_name, cached=False)
+    assert result.get('date') is None
+    assert result.get('date_precision') is None
+    assert result.get('season') == season
+    assert result.get('episode') == episode

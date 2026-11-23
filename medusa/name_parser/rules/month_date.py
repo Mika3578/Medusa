@@ -301,6 +301,21 @@ def _explicit_episode_matches(episodes, seasons):
     return explicit
 
 
+def _is_keyword_numbered(match):
+    """Return True when a season/episode match was introduced by a keyword.
+
+    ``Season.12``, ``Saison 05`` or ``Episode.3`` state explicit numbering;
+    bare numbers (``05.2016``) do not and may be a monthly pack.
+    """
+    initiator = getattr(match, 'initiator', None) or match
+    return any(char.isalpha() for char in initiator.raw or '')
+
+
+def _overlaps_any(start, end, match_list):
+    """Return True when the [start, end) span overlaps one of ``match_list``."""
+    return any(match.start < end and match.end > start for match in match_list)
+
+
 def _search_segments(regex, segments, sxxexx_matches, allow_sxxexx=False, explicit_matches=None):
     """Search segments for a month/year pattern, skipping SxxExx segments.
 
@@ -458,6 +473,12 @@ class CreateDateFromMonthYearRelease(Rule):
         # Explicit numbering (S01E05, 1x05, E05) always wins over a month/year
         # token that is only found in an ancestor folder or in a title suffix.
         explicit_episodes = _explicit_episode_matches(episodes, seasons)
+        # Numbers introduced by a keyword (Season.12.2023, Episode.3.2023) are
+        # never the month of a numeric MM.YYYY / MM-YY pack.
+        keyword_numbered = [
+            match for match in (seasons or []) + (episodes or [])
+            if _is_keyword_numbered(match)
+        ]
 
         # --- Pattern 0: DD + MonthName + YYYY (full air date) -----------------
         # "Show Name Emission du 03 juin 2023" / "Show Name 03 June 2023".
@@ -627,18 +648,20 @@ class CreateDateFromMonthYearRelease(Rule):
                     year = int(numeric.group('y2'))
                     month = int(numeric.group('m2'))
 
-                if _is_valid_year(year):
+                if numeric.group('y1'):
+                    span_start = numeric.start('m1')
+                    span_end = numeric.end('y1')
+                else:
+                    span_start = numeric.start('y2')
+                    span_end = numeric.end('m2')
+
+                if _is_valid_year(year) and not _overlaps_any(
+                    offset + span_start, offset + span_end, keyword_numbered,
+                ):
                     to_remove.extend(seasons or [])
                     to_remove.extend(episodes or [])
                     to_remove.extend(years or [])
                     to_remove.extend(matches.named('absolute_episode'))
-
-                    if numeric.group('y1'):
-                        span_start = numeric.start('m1')
-                        span_end = numeric.end('y1')
-                    else:
-                        span_start = numeric.start('y2')
-                        span_end = numeric.end('m2')
 
                     self._append_month_precision_date(
                         to_append,
@@ -680,6 +703,11 @@ class CreateDateFromMonthYearRelease(Rule):
                 year is not None
                 and _is_valid_year(year)
                 and int(year_token) >= min_yy
+                and not _overlaps_any(
+                    offset + short.start(span_month),
+                    offset + short.end(span_year),
+                    keyword_numbered,
+                )
             ):
                 to_remove.extend(seasons or [])
                 to_remove.extend(episodes or [])
