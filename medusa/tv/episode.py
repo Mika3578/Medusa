@@ -1605,7 +1605,9 @@ class Episode(TV):
             '%A_D': us(str(self.airdate)),
             '%A-D': str(self.airdate),
             '%Y': str(self.airdate.year),
-            '%y': '%02d' % (self.airdate.year % 100),
+            # Two-digit year. Not '%y': lowercase tokens are the lowercase
+            # variants of the uppercase ones, so '%y' must keep meaning '%Y'.
+            '%YY': '%02d' % (self.airdate.year % 100),
             '%M': str(self.airdate.month),
             '%D': str(self.airdate.day),
             '%Mm': get_month_name(self.airdate.month, self.series.lang, abbreviated=True),
