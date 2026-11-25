@@ -624,21 +624,25 @@ def test_name_parser_cache_separates_air_by_date_context(monkeypatch):
     monkeypatch.setattr('medusa.name_parser.parser.helpers.get_show', lambda *args, **kwargs: None)
     monkeypatch.setattr('medusa.name_parser.parser.NameParser.assert_supported', staticmethod(lambda result: None))
 
-    develop_parser = NameParser()
-    develop = develop_parser.parse(release, cache_result=True, use_cache=False)
-    name_parser_cache.add(develop_parser._cache_name(release), develop)
-    assert develop.air_date is None
-    assert develop.season_number == 2016
+    try:
+        develop_parser = NameParser()
+        develop = develop_parser.parse(release, cache_result=True, use_cache=False)
+        name_parser_cache.add(develop_parser._cache_name(release), develop)
+        assert develop.air_date is None
+        assert develop.season_number == 2016
 
-    monthly_parser = NameParser(air_by_date=True)
-    monthly = monthly_parser.parse(release, cache_result=True, use_cache=True)
-    assert monthly is not develop
-    assert monthly.air_date == date(2016, 5, 1)
-    assert monthly.date_precision == 'month'
+        monthly_parser = NameParser(air_by_date=True)
+        monthly = monthly_parser.parse(release, cache_result=True, use_cache=True)
+        assert monthly is not develop
+        assert monthly.air_date == date(2016, 5, 1)
+        assert monthly.date_precision == 'month'
 
-    # Both contexts remain addressable under distinct keys.
-    assert name_parser_cache.get(develop_parser._cache_name(release)) is develop
-    assert name_parser_cache.get(monthly_parser._cache_name(release)) is monthly
+        # Both contexts remain addressable under distinct keys.
+        assert name_parser_cache.get(develop_parser._cache_name(release)) is develop
+        assert name_parser_cache.get(monthly_parser._cache_name(release)) is monthly
+    finally:
+        # series=None fixtures must not leak into later provider parses.
+        name_parser_cache.clear()
 
 
 @pytest.mark.parametrize('release_name,season,episode', [

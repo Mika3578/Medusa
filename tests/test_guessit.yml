@@ -4753,21 +4753,25 @@
   release_group: GROUP
   type: episode
 
-# monthly_mm_yyyy
+# monthly_mm_yyyy (numeric conversion requires air_by_date context)
 ? Show.Name.08.1998
 : title: Show Name
   date: 1998-08-01
   date_precision: month
   type: episode
+  options:
+    air_by_date: true
 
-# monthly_mm_yyyy
+# monthly_mm_yyyy (numeric conversion requires air_by_date context)
 ? Show.Name.10.2024
 : title: Show Name
   date: 2024-10-01
   date_precision: month
   type: episode
+  options:
+    air_by_date: true
 
-# monthly_yyyy_mm
+# monthly_yyyy_mm (numeric conversion requires air_by_date context)
 ? group-show.name.2011.01.french.720p.hdtv
 : title: show name
   date: 2011-01-01
@@ -4777,6 +4781,8 @@
   source: HDTV
   release_group: group
   type: episode
+  options:
+    air_by_date: true
 
 # year_season_sxxexx_untouched
 ? Show.Name.S2016E08.HDTV.x264-GROUP
@@ -4908,7 +4914,7 @@
   release_group: GROUP
   type: episode
 
-# monthly_mm_yyyy / yyyy_mm numeric
+# monthly_mm_yyyy / yyyy_mm numeric (requires air_by_date context)
 ? Show.Name.05.2016.HDTV.x264-GROUP
 : title: Show Name
   date: 2016-05-01
@@ -4918,18 +4924,24 @@
   video_encoder: x264
   release_group: GROUP
   type: episode
+  options:
+    air_by_date: true
 
 ? Show.Name.2016.05
 : title: Show Name
   date: 2016-05-01
   date_precision: month
   type: episode
+  options:
+    air_by_date: true
 
 ? Show.Name.07.2024
 : title: Show Name
   date: 2024-07-01
   date_precision: month
   type: episode
+  options:
+    air_by_date: true
 
 # monthly_full_date_untouched
 ? Show.Name.2016.01.03.FRENCH.720p.HDTV.x264-GROUP

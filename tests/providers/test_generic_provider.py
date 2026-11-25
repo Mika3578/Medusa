@@ -523,6 +523,11 @@ def test_find_search_results_keeps_numeric_month_year_for_air_by_date(
 
 def _provider_month_search_env(monkeypatch, search_provider, series, release, fake_db):
     """Wire a provider that returns one release for find_search_results tests."""
+    from medusa.name_parser.parser import name_parser_cache
+
+    # Drop parser entries left by other tests (e.g. series=None under air_by_date:).
+    name_parser_cache.clear()
+
     class ProviderCache(object):
         def add_cache_entry(self, *_args, **_kwargs):
             return None
