@@ -476,3 +476,127 @@ def test_month_precision_result_without_resolved_episode_is_skipped(season_numbe
     assert GenericProvider._resolve_month_precision_result(search_result) is False
     assert search_result.actual_season is None
     assert search_result.actual_episodes is None
+
+
+def test_find_search_results_keeps_numeric_month_year_for_air_by_date(
+        monkeypatch, create_tvshow, create_tvepisode, search_provider):
+    """Provider search must pass series context so 05.2016 resolves mid-month."""
+    from medusa import app, name_cache
+
+    series = create_tvshow(name='Show Name', indexerid=42, lang='en', air_by_date=1, anime=0, scene=0)
+    episode = create_tvepisode(series, 2016, 5)
+    release = 'Show.Name.05.2016.HDTV.x264-GROUP'
+    # Unique episode aired after day 1 of the month (first Saturday of May 2016).
+    first_saturday = date(2016, 5, 7)
+
+    class FakeDB(object):
+        def select(self, query, args=None):
+            args = args or []
+            if 'airdate = ?' in query and 'airdate >=' not in query:
+                return []
+            if 'airdate >= ?' in query and 'airdate < ?' in query:
+                start, end = args[2], args[3]
+                if start <= first_saturday.toordinal() < end:
+                    return [{'season': 2016, 'episode': 5}]
+            return []
+
+        def mass_action(self, *_args, **_kwargs):
+            return []
+
+    monkeypatch.setattr(app, 'showList', [series])
+    monkeypatch.setattr(name_cache, 'name_cache', {
+        'show name': (series.indexer, series.indexerid),
+    })
+    monkeypatch.setattr(name_cache, 'addNameToCache', lambda *args, **kwargs: None)
+    monkeypatch.setattr('medusa.name_parser.parser.db.DBConnection', lambda: FakeDB())
+    monkeypatch.setattr('medusa.providers.generic_provider.DBConnection', lambda: FakeDB())
+
+    class ProviderCache(object):
+        def add_cache_entry(self, *_args, **_kwargs):
+            return None
+
+        def _get_db(self):
+            return FakeDB()
+
+    provider = search_provider()
+    provider.cache = ProviderCache()
+    monkeypatch.setattr(provider, '_check_auth', lambda: True)
+    monkeypatch.setattr(
+        provider, '_get_episode_search_strings',
+        lambda ep: [{'Episode': [series.name]}],
+    )
+    monkeypatch.setattr(
+        provider, 'search',
+        lambda *args, **kwargs: [{'title': release, 'link': 'http://example/1'}],
+    )
+    monkeypatch.setattr(
+        provider, '_get_title_and_url',
+        lambda item: (item.get('title') or release, item.get('link') or ''),
+    )
+    monkeypatch.setattr(provider, '_get_result_info', lambda item: (0, 0))
+    monkeypatch.setattr(provider, '_get_size', lambda item: 1000)
+    monkeypatch.setattr(provider, '_get_pubdate', lambda item: None)
+
+    results = provider.find_search_results(series, [episode], 'eponly')
+    assert 5 in results
+    retained = results[5][0]
+    assert retained.actual_season == 2016
+    assert retained.actual_episodes == [5]
+    assert retained.parsed_result.date_precision == 'month'
+    assert retained.parsed_result.air_date == date(2016, 5, 1)
+
+
+def test_find_search_results_rejects_other_series_month_pack(
+        monkeypatch, create_tvshow, create_tvepisode, search_provider):
+    """A monthly pack that maps to another known series must not be kept."""
+    from medusa import app, name_cache
+
+    series = create_tvshow(name='Show Name', indexerid=42, air_by_date=1, anime=0, scene=0)
+    other = create_tvshow(name='Other Show', indexerid=99, air_by_date=1, anime=0, scene=0)
+    episode = create_tvepisode(series, 2016, 5)
+    release = 'Other.Show.05.2016.HDTV.x264-GROUP'
+
+    class FakeDB(object):
+        def select(self, query, args=None):
+            return []
+
+        def mass_action(self, *_args, **_kwargs):
+            return []
+
+    class ProviderCache(object):
+        def add_cache_entry(self, *_args, **_kwargs):
+            return None
+
+        def _get_db(self):
+            return FakeDB()
+
+    monkeypatch.setattr(app, 'showList', [series, other])
+    monkeypatch.setattr(name_cache, 'name_cache', {
+        'show name': (series.indexer, series.indexerid),
+        'other show': (other.indexer, other.indexerid),
+    })
+    monkeypatch.setattr(name_cache, 'addNameToCache', lambda *args, **kwargs: None)
+    monkeypatch.setattr('medusa.name_parser.parser.db.DBConnection', lambda: FakeDB())
+    monkeypatch.setattr('medusa.providers.generic_provider.DBConnection', lambda: FakeDB())
+
+    provider = search_provider()
+    provider.cache = ProviderCache()
+    monkeypatch.setattr(provider, '_check_auth', lambda: True)
+    monkeypatch.setattr(
+        provider, '_get_episode_search_strings',
+        lambda ep: [{'Episode': [series.name]}],
+    )
+    monkeypatch.setattr(
+        provider, 'search',
+        lambda *args, **kwargs: [{'title': release, 'link': 'http://example/2'}],
+    )
+    monkeypatch.setattr(
+        provider, '_get_title_and_url',
+        lambda item: (item.get('title') or release, item.get('link') or ''),
+    )
+    monkeypatch.setattr(provider, '_get_result_info', lambda item: (0, 0))
+    monkeypatch.setattr(provider, '_get_size', lambda item: 1000)
+    monkeypatch.setattr(provider, '_get_pubdate', lambda item: None)
+
+    results = provider.find_search_results(series, [episode], 'eponly')
+    assert results == {}
