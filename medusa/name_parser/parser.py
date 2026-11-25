@@ -383,7 +383,12 @@ class NameParser(object):
         return [], []
 
     def _parse_string(self, name):
-        guess = guessit.guessit(name, dict(show_type=self.show_type))
+        options = dict(show_type=self.show_type)
+        # Numeric MM.YYYY is ambiguous with S2016E05; only opt into month/year
+        # conversion when this parse already knows an air-by-date series.
+        if self.series and self.series.air_by_date:
+            options['air_by_date'] = True
+        guess = guessit.guessit(name, options)
 
         result = self.to_parse_result(name, guess)
         search_series = helpers.get_show(result.series_name, self.try_indexers) if not self.naming_pattern else None

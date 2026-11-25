@@ -222,7 +222,7 @@ def test_monthly_month_name_year_releases(release_name, expected_date, expected_
 
 @pytest.mark.parametrize('release_name,expected_date', MONTHLY_NUMERIC_CASES)
 def test_monthly_numeric_month_year_releases(release_name, expected_date):
-    result = guessit_parser.guessit(release_name, cached=False)
+    result = guessit_parser.guessit(release_name, dict(air_by_date=True), cached=False)
     assert result.get('date') == expected_date
     assert result.get('date_precision') == 'month'
     assert 'season' not in result
@@ -231,7 +231,7 @@ def test_monthly_numeric_month_year_releases(release_name, expected_date):
 
 @pytest.mark.parametrize('release_name,expected_date,expected_title', DASH_MONTH_YEAR_CASES)
 def test_dash_month_year_releases(release_name, expected_date, expected_title):
-    result = guessit_parser.guessit(release_name, cached=False)
+    result = guessit_parser.guessit(release_name, dict(air_by_date=True), cached=False)
     assert result.get('date') == expected_date
     assert result.get('date_precision') == 'month'
     if expected_title is not None:
@@ -257,7 +257,7 @@ def test_compact_scene_alias_month_year(release_name, expected_date, expected_ti
     }
     monkeypatch.setattr(app, 'showList', [series])
 
-    result = guessit_parser.guessit(release_name, cached=False)
+    result = guessit_parser.guessit(release_name, dict(air_by_date=True), cached=False)
     assert result.get('date') == expected_date
     assert result.get('date_precision') == 'month'
     assert result.get('title') == expected_title
@@ -519,17 +519,82 @@ def test_channel_number_before_underscore_timestamp_is_not_month_year(release_na
 
 
 def test_underscore_month_year_pack_still_accepted():
-    result = guessit_parser.guessit('Example.Show.05_2025.mkv', cached=False)
+    result = guessit_parser.guessit('Example.Show.05_2025.mkv', dict(air_by_date=True), cached=False)
     assert result.get('date') == date(2025, 5, 1)
     assert result.get('date_precision') == 'month'
     assert result.get('title') == 'Example Show'
 
 
 def test_underscore_year_month_pack_still_accepted():
-    result = guessit_parser.guessit('Example.Show.2025_05.mkv', cached=False)
+    result = guessit_parser.guessit('Example.Show.2025_05.mkv', dict(air_by_date=True), cached=False)
     assert result.get('date') == date(2025, 5, 1)
     assert result.get('date_precision') == 'month'
     assert result.get('title') == 'Example Show'
+
+
+@pytest.mark.parametrize('release_name,season,episode', [
+    ('Show.Name.05.2016.HDTV.x264-GROUP', 2016, 5),
+    ('Show.Name.2016.05.HDTV.x264-GROUP', 2016, 5),
+    ('Show.Name.5.2016.HDTV.x264-GROUP', 2016, 5),
+])
+def test_numeric_month_year_keeps_develop_numbering_without_air_by_date(release_name, season, episode):
+    """Ambiguous MM.YYYY stays SyyyyEmm unless an air-by-date series is known."""
+    result = guessit_parser.guessit(release_name, cached=False)
+    assert result.get('date') is None
+    assert result.get('date_precision') is None
+    assert result.get('season') == season
+    assert result.get('episode') == episode
+
+
+def test_name_parser_numeric_month_year_for_air_by_date_series(create_tvshow, monkeypatch):
+    """Public parse() converts MM.YYYY only when the known series is air-by-date."""
+    from medusa.name_parser.parser import NameParser
+
+    series = create_tvshow(name='Show Name', lang='fr')
+    series.air_by_date = 1
+    monkeypatch.setattr('medusa.name_parser.parser.helpers.get_show', lambda *args, **kwargs: series)
+    monkeypatch.setattr('medusa.name_parser.parser.NameParser.assert_supported', staticmethod(lambda result: None))
+
+    result = NameParser(series=series, naming_pattern=True).parse(
+        'Show.Name.05.2016.HDTV.x264-GROUP', cache_result=False, use_cache=False,
+    )
+    assert result.air_date == date(2016, 5, 1)
+    assert result.date_precision == 'month'
+    assert not result.episode_numbers
+
+
+def test_name_parser_numeric_month_year_keeps_develop_for_unknown_series(create_tvshow, monkeypatch):
+    """Without a known series, MM.YYYY keeps develop season/episode numbering."""
+    from medusa.name_parser.parser import NameParser
+
+    monkeypatch.setattr('medusa.name_parser.parser.helpers.get_show', lambda *args, **kwargs: None)
+    monkeypatch.setattr('medusa.name_parser.parser.NameParser.assert_supported', staticmethod(lambda result: None))
+
+    result = NameParser(naming_pattern=True).parse(
+        'Show.Name.05.2016.HDTV.x264-GROUP', cache_result=False, use_cache=False,
+    )
+    assert result.air_date is None
+    assert result.date_precision is None
+    assert result.season_number == 2016
+    assert result.episode_numbers == [5]
+
+
+def test_name_parser_numeric_month_year_keeps_develop_for_non_air_by_date(create_tvshow, monkeypatch):
+    """A known non–air-by-date series must not reinterpret MM.YYYY as a month."""
+    from medusa.name_parser.parser import NameParser
+
+    series = create_tvshow(name='Show Name')
+    series.air_by_date = 0
+    monkeypatch.setattr('medusa.name_parser.parser.helpers.get_show', lambda *args, **kwargs: series)
+    monkeypatch.setattr('medusa.name_parser.parser.NameParser.assert_supported', staticmethod(lambda result: None))
+
+    result = NameParser(series=series, naming_pattern=True).parse(
+        'Show.Name.05.2016.HDTV.x264-GROUP', cache_result=False, use_cache=False,
+    )
+    assert result.air_date is None
+    assert result.date_precision is None
+    assert result.season_number == 2016
+    assert result.episode_numbers == [5]
 
 
 @pytest.mark.parametrize('release_name,season,episode', [

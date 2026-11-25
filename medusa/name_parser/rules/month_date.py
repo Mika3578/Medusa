@@ -634,7 +634,11 @@ class CreateDateFromMonthYearRelease(Rule):
         # Skip real SxxExx and anime absolute-episode packs (e.g. Show.-.5.2016),
         # but still handle dash monthly packs mis-parsed as season==year.
         # Invalid underscore stamp prefixes (Channel.5_2025_07_18_...) never mutate.
-        if not has_anime_absolute or season_looks_like_year:
+        # Numeric MM.YYYY / YYYY.MM is ambiguous with S2016E05: only convert when
+        # the caller has identified an air-by-date series. Unknown / non–air-by-date
+        # keeps develop GuessIt season/episode numbering.
+        allow_numeric_month_year = bool(context.get('air_by_date'))
+        if allow_numeric_month_year and (not has_anime_absolute or season_looks_like_year):
             offset, segment, numeric = _search_numeric_month_year_segments(
                 segments, sxxexx_matches,
                 allow_sxxexx=season_looks_like_year,
@@ -678,8 +682,9 @@ class CreateDateFromMonthYearRelease(Rule):
         # Real SxxExx still blocked per segment. Years 01-12 stay ambiguous
         # with episode ranges (02-03, 09.10) — skip those; compact aliases use 0b.
         # Anime absolute ranges ("[Group] Show - 01-24") are never month packs.
+        # Same air-by-date gate as Pattern 2: leave develop numbering otherwise.
         short = None
-        if not has_anime_absolute or season_looks_like_year:
+        if allow_numeric_month_year and (not has_anime_absolute or season_looks_like_year):
             offset, segment, short = _search_segments(
                 _NUMERIC_MONTH_SHORT_YEAR_RE, segments, sxxexx_matches,
                 allow_sxxexx=season_looks_like_year,
