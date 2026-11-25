@@ -36,7 +36,7 @@ class NameParser(object):
     """Responsible to parse release names."""
 
     def __init__(self, series=None, try_indexers=False, naming_pattern=False, parse_method=None,
-                 allow_multi_season=False):
+                 allow_multi_season=False, air_by_date=None):
         """Initialize the class.
 
         :param series:
@@ -49,12 +49,19 @@ class NameParser(object):
         :type parse_method: str or None
         :param allow_multi_season:
         :type allow_multi_season: bool
+        :param air_by_date: Opt into numeric MM.YYYY month conversion without
+            forcing series identity. Defaults to the series flag when series is set.
+        :type air_by_date: bool or None
         """
         self.series = series
         self.try_indexers = try_indexers
         self.naming_pattern = naming_pattern
         self.allow_multi_season = allow_multi_season
         self.show_type = parse_method or ('anime' if series and series.is_anime else 'normal')
+        if air_by_date is None:
+            self.air_by_date = bool(series and series.air_by_date)
+        else:
+            self.air_by_date = bool(air_by_date)
 
     @staticmethod
     def _get_episodes_by_air_date(result):
@@ -382,11 +389,21 @@ class NameParser(object):
 
         return [], []
 
+    def _cache_name(self, name):
+        """Build a cache key that separates air-by-date GuessIt context.
+
+        Numeric MM.YYYY conversion depends on air_by_date, so a result from one
+        context must not be reused in the other.
+        """
+        if self.air_by_date:
+            return 'air_by_date:{0}'.format(name)
+        return name
+
     def _parse_string(self, name):
         options = dict(show_type=self.show_type)
         # Numeric MM.YYYY is ambiguous with S2016E05; only opt into month/year
-        # conversion when this parse already knows an air-by-date series.
-        if self.series and self.series.air_by_date:
+        # conversion when air-by-date context was requested (explicitly or via series).
+        if self.air_by_date:
             options['air_by_date'] = True
         guess = guessit.guessit(name, options)
 
@@ -497,12 +514,13 @@ class NameParser(object):
         :rtype: ParseResult
         """
         name = helpers.unicodify(name)
+        cache_name = self._cache_name(name)
 
         if self.naming_pattern:
             cache_result = False
 
         if use_cache:
-            cached = name_parser_cache.get(name)
+            cached = name_parser_cache.get(cache_name)
             if cached:
                 return cached
 
@@ -514,7 +532,7 @@ class NameParser(object):
         self.assert_supported(result)
 
         if cache_result:
-            name_parser_cache.add(name, result)
+            name_parser_cache.add(cache_name, result)
             log.debug('Parsed {name} into {result} and added to cache', {'name': name, 'result': result})
         else:
             log.debug('Parsed {name} into {result}', {'name': name, 'result': result})

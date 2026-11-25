@@ -34,7 +34,7 @@ from medusa.helper.common import (
     sanitize_filename,
 )
 from medusa.helpers import (
-    chmod_as_parent, download_file, get_show,
+    chmod_as_parent, download_file,
 )
 from medusa.indexers.config import INDEXER_TVDBV2
 from medusa.logger.adapters.style import BraceAdapter
@@ -325,11 +325,12 @@ class GenericProvider(object):
             search_result.result_wanted = True
 
             try:
-                # Pass the known series so air-by-date context reaches GuessIt
-                # (numeric MM.YYYY packs need it after option B).
+                # Opt into numeric MM.YYYY conversion without forcing series
+                # identity: title/alias resolution still decides which show owns
+                # the release. Unknown titles raise InvalidShowException.
                 search_result.parsed_result = NameParser(
-                    series=series,
-                    parse_method=('normal', 'anime')[series.is_anime]).parse(
+                    parse_method=('normal', 'anime')[series.is_anime],
+                    air_by_date=bool(series.air_by_date)).parse(
                         search_result.name)
             except (InvalidNameException, InvalidShowException) as error:
                 log.debug('Error during parsing of release name: {release_name}, with error: {error}',
@@ -338,18 +339,16 @@ class GenericProvider(object):
                 search_result.result_wanted = False
                 continue
 
-            # NameParser(series=...) keeps the searched series even when the title
-            # maps to another show. Drop those so a foreign monthly pack cannot
-            # resolve against the series we are searching.
-            matched_series = get_show(search_result.parsed_result.series_name)
+            # Keep only releases the parser bound to the series we are searching.
+            parsed_series = search_result.parsed_result.series
             if (
-                matched_series is not None
-                and (matched_series.indexer, matched_series.series_id)
+                parsed_series is None
+                or (parsed_series.indexer, parsed_series.series_id)
                 != (series.indexer, series.series_id)
             ):
                 log.debug(
-                    'Release {0} belongs to another series ({1}), skipping it',
-                    search_result.name, matched_series.name,
+                    'Release {0} does not match series {1}, skipping it',
+                    search_result.name, series.name,
                 )
                 search_result.add_cache_entry = False
                 search_result.result_wanted = False

@@ -597,6 +597,50 @@ def test_name_parser_numeric_month_year_keeps_develop_for_non_air_by_date(create
     assert result.episode_numbers == [5]
 
 
+def test_name_parser_air_by_date_flag_without_forcing_series_identity(create_tvshow, monkeypatch):
+    """air_by_date=True enables MM.YYYY conversion; title resolution still binds the series."""
+    from medusa.name_parser.parser import NameParser
+
+    series = create_tvshow(name='Show Name', lang='fr')
+    series.air_by_date = 1
+    monkeypatch.setattr('medusa.name_parser.parser.helpers.get_show', lambda *args, **kwargs: series)
+    monkeypatch.setattr('medusa.name_parser.parser.NameParser.assert_supported', staticmethod(lambda result: None))
+
+    result = NameParser(air_by_date=True, naming_pattern=True).parse(
+        'Show.Name.05.2016.HDTV.x264-GROUP', cache_result=False, use_cache=False,
+    )
+    assert result.air_date == date(2016, 5, 1)
+    assert result.date_precision == 'month'
+    # naming_pattern returns before series assignment from get_show; identity is not forced.
+    assert result.series is None
+
+
+def test_name_parser_cache_separates_air_by_date_context(monkeypatch):
+    """A develop-style cache entry must not shadow an air-by-date parse of the same name."""
+    from medusa.name_parser.parser import NameParser, name_parser_cache
+
+    release = 'Show.Name.05.2016.HDTV.x264-GROUP'
+    name_parser_cache.clear()
+    monkeypatch.setattr('medusa.name_parser.parser.helpers.get_show', lambda *args, **kwargs: None)
+    monkeypatch.setattr('medusa.name_parser.parser.NameParser.assert_supported', staticmethod(lambda result: None))
+
+    develop_parser = NameParser()
+    develop = develop_parser.parse(release, cache_result=True, use_cache=False)
+    name_parser_cache.add(develop_parser._cache_name(release), develop)
+    assert develop.air_date is None
+    assert develop.season_number == 2016
+
+    monthly_parser = NameParser(air_by_date=True)
+    monthly = monthly_parser.parse(release, cache_result=True, use_cache=True)
+    assert monthly is not develop
+    assert monthly.air_date == date(2016, 5, 1)
+    assert monthly.date_precision == 'month'
+
+    # Both contexts remain addressable under distinct keys.
+    assert name_parser_cache.get(develop_parser._cache_name(release)) is develop
+    assert name_parser_cache.get(monthly_parser._cache_name(release)) is monthly
+
+
 @pytest.mark.parametrize('release_name,season,episode', [
     # Title ending with a month name: the explicit SxxExx is the episode
     ('Life.on.Mars.2008.S01E05.720p.HDTV.x264-GROUP', 1, 5),
