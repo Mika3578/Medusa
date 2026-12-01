@@ -216,6 +216,8 @@ class WebHandler(BaseHandler):
             # route -> method obj
             route = route.strip('/').replace('.', '_').replace('-', '_') or 'index'
             method = getattr(self, route)
+            if not callable(method):
+                raise AttributeError('No callable handler for route: {0}'.format(route))
 
             results = yield self.async_call(method)
             self.finish(results)
@@ -233,6 +235,8 @@ class WebHandler(BaseHandler):
             # route -> method obj
             route = route.strip('/').replace('.', '_').replace('-', '_') or 'index'
             method = getattr(self, route)
+            if not callable(method):
+                raise AttributeError('No callable handler for route: {0}'.format(route))
 
             results = yield self.async_call(method)
             self.finish(results)
