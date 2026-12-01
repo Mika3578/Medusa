@@ -33,14 +33,24 @@ def test_search_template_uses_canonical_title(create_tvshow, create_tvepisode, m
     assert episode.formatted_search_string(pattern, title=title) == expected
 
 
-def test_search_template_keeps_alias_matching_display_title(create_tvshow, create_tvepisode, monkeypatch):
-    """Keep an alias that is literally the display title, such as a scene exception."""
+@pytest.mark.parametrize(('alias_season', 'scene_season', 'expected'), [
+    (-1, None, 'Example Show (2022) S01E04'),
+    (1, None, 'Example Show (2022) S01E04'),
+    (2, None, 'Example Show S01E04'),
+    (2, 2, 'Example Show (2022) S01E04'),
+    (1, 2, 'Example Show S01E04'),
+])
+def test_search_template_keeps_alias_matching_display_title(
+    create_tvshow, create_tvepisode, monkeypatch, alias_season, scene_season, expected
+):
+    """Keep the display title only when it is an alias for the search season."""
     monkeypatch.setattr(app, 'NAMING_STRIP_YEAR', False)
     series = create_tvshow(name='Example Show', start_year=2022)
-    series._aliases = {TitleException('Example Show (2022)', -1, series.indexer, series.series_id, False)}
+    series._aliases = {TitleException('Example Show (2022)', alias_season, series.indexer, series.series_id, False)}
     episode = create_tvepisode(series, 1, 4, name='London')
+    episode.scene_season = scene_season
 
-    assert episode.formatted_search_string('%SN S%0SE%0E', title='Example Show (2022)') == 'Example Show (2022) S01E04'
+    assert episode.formatted_search_string('%SN S%0SE%0E', title='Example Show (2022)') == expected
 
 
 class SQLiteDBConnection(object):
