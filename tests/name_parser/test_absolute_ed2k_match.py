@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import guessit
 
 from medusa import helpers, scene_exceptions, scene_numbering
-from medusa.name_parser.parser import InvalidNameException, NameParser
+from medusa.name_parser.parser import InvalidNameException, NameParser, name_parser_cache
 from medusa.tv.episode import Episode
 
 import pytest
@@ -321,3 +321,72 @@ def test_seasonless_multi_episode_release_checks_every_number_for_ambiguity(sqli
 
     with pytest.raises(InvalidNameException):
         NameParser().parse(u'Invasion du troisième type 13-14 FR.mp4', cache_result=False, use_cache=False)
+
+
+def _provider_search_results(series, episode, release_name, monkeypatch):
+    """Drive GenericProvider.find_search_results with a single mocked release."""
+    from medusa.providers.generic_provider import GenericProvider
+
+    name_parser_cache.clear()
+    provider = GenericProvider('ed2k-mock')
+    monkeypatch.setattr(provider, 'search', Mock(return_value=[{
+        'title': release_name,
+        'link': 'ed2k://|file|' + release_name + '|1|hash|/',
+        'size': 1,
+        'seeders': 1,
+        'leechers': 0,
+        'pubdate': None,
+    }]))
+    monkeypatch.setattr(provider, '_check_auth', Mock(return_value=True))
+    monkeypatch.setattr(provider, '_get_episode_search_strings',
+                        Mock(return_value=[{'Episode': [series.name]}]))
+    monkeypatch.setattr(helpers, 'get_show', Mock(return_value=series))
+    monkeypatch.setattr(scene_exceptions, 'get_season_from_name', Mock(return_value=None))
+    monkeypatch.setattr(
+        'medusa.classes.SearchResult.add_result_to_cache',
+        Mock(return_value=None),
+    )
+
+    return provider.find_search_results(
+        series,
+        [episode],
+        search_mode='eponly',
+        forced_search=False,
+        download_current_quality=False,
+        manual_search=False,
+    )
+
+
+def test_provider_path_matches_stored_absolute_ed2k_release(sqlite_series, create_tvepisode, monkeypatch):
+    """Provider search keeps a season-less ED2K release that maps uniquely via absolute_number."""
+    series, main_db = sqlite_series()
+    main_db.add_episode(2, 2, absolute_number=14)
+    episode = create_tvepisode(series, 2, 2)
+
+    results = _provider_search_results(
+        series, episode, u'Invasion du troisième type 14 FR ovni.mp4', monkeypatch
+    )
+
+    matched = [item for items in results.values() for item in items]
+    assert len(matched) == 1
+    assert matched[0].actual_season == 2
+    assert matched[0].actual_episodes == [2]
+    assert matched[0].result_wanted is True
+
+
+def test_provider_path_rejects_ambiguous_absolute_ed2k_release(sqlite_series, create_tvepisode, monkeypatch):
+    """Provider search drops a season-less ED2K release whose absolute number maps to several episodes."""
+    series, main_db = sqlite_series()
+    main_db.add_episode(2, 2, absolute_number=14)
+    main_db.add_episode(3, 4, absolute_number=14)
+    episode = create_tvepisode(series, 2, 2)
+
+    # Providers normalize spaces to dots before NameParser runs.
+    release = u'Invasion du troisième type 14 FR ovni.mp4'
+    dotted = release.replace(u' ', u'.')
+    with pytest.raises(InvalidNameException):
+        NameParser().parse(dotted, cache_result=False, use_cache=False)
+
+    results = _provider_search_results(series, episode, release, monkeypatch)
+
+    assert results == {}
