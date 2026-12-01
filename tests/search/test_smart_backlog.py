@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
-from threading import Event
+from threading import Event, current_thread
 from unittest.mock import Mock
 from urllib.parse import urlencode
 from xml.sax.saxutils import escape, quoteattr
@@ -481,6 +481,7 @@ def test_backlog_waits_only_for_accepted_snatches(smart, provider, library, monk
 
     wait = Mock(side_effect=process_snatch)
     monkeypatch.setattr(backlog.stop, 'wait', wait)
+    monkeypatch.setattr(current_thread(), 'name', current_thread().name)
     backlog.run()
     assert backlog.success is True
     assert wait.call_count == snatch.call_count == 2
