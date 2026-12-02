@@ -1,0 +1,7 @@
+# Shared CodeQL config for advanced setup.
+# Ignores pristine vendored third-party trees that re-fingerprint on bumps
+# (false-positive Digest hashing, Session.get SSRF, tornado TLS helpers).
+name: Medusa CodeQL
+paths-ignore:
+  - ext/**
+  - lib/**
