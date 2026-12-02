@@ -32,9 +32,13 @@ import pytest
         'url': 'http://localhost:4000/indexer/amule/api/',
         'expected': 'http://localhost:4000/indexer/amule/api/',
     },
-    {  # p6: base url with a query string is assumed to be a full api url
+    {  # p6: query string preserved while still appending the api path
         'url': 'http://localhost:4000/indexer/amule?param=value',
-        'expected': 'http://localhost:4000/indexer/amule?param=value',
+        'expected': 'http://localhost:4000/indexer/amule/api?param=value',
+    },
+    {  # p7: query string on a url that already ends at the api endpoint
+        'url': 'http://localhost:4000/indexer/amule/api?param=value',
+        'expected': 'http://localhost:4000/indexer/amule/api?param=value',
     },
 ])
 def test_torznab_search_url_keeps_base_path(p, monkeypatch):
