@@ -52,6 +52,7 @@ from medusa.logger.adapters.style import CustomBraceAdapter
 from medusa.network_timezones import app_timezone
 from medusa.search import smart_backlog
 from medusa.show import naming
+from medusa.tv import series as tv_series
 
 from six import iteritems, itervalues
 
@@ -253,7 +254,7 @@ def snatch_result(result):
 
     if sql_l:
         main_db_con = db.DBConnection()
-        if main_db_con.mass_action(sql_l):
+        if tv_series.commit_episode_changes(main_db_con, sql_l, [result.series]):
             for episode_data in episode_updates:
                 ws.Message('episodeUpdated', episode_data).push()
 
