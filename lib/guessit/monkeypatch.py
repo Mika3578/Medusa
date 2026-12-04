@@ -11,6 +11,7 @@ must run during ``import guessit`` here.
 from __future__ import annotations
 
 from collections import OrderedDict
+from functools import wraps
 from typing import Any
 
 from rebulk.match import Match
@@ -54,3 +55,25 @@ def monkeypatch_rebulk() -> None:
         _rebulk_value.fset,  # type: ignore[attr-defined]
         _rebulk_value.fdel,  # type: ignore[attr-defined]
     )
+
+    # Give every match its own tags list. A pattern hands the *same* ``tags`` list
+    # (from its match kwargs) to every match it creates, and ``copy.copy(match)``
+    # shares it too, while rules such as AppendTags/RemoveTags mutate
+    # ``match.tags`` in place. A shared list then desynchronizes the tag index of
+    # Matches (``list.remove(x): x not in list`` when a sibling match is removed)
+    # and leaks tags into the pattern, hence into every later guess.
+    _rebulk_match_init = Match.__init__
+
+    @wraps(_rebulk_match_init)
+    def match_init(self: Match, *args: Any, **kwargs: Any) -> None:
+        _rebulk_match_init(self, *args, **kwargs)
+        self.tags = list(self.tags)
+
+    def match_copy(self: Match) -> Match:
+        clone = Match.__new__(type(self))
+        clone.__dict__.update(self.__dict__)
+        clone.tags = list(self.tags)
+        return clone
+
+    Match.__init__ = match_init  # type: ignore[method-assign]
+    Match.__copy__ = match_copy  # type: ignore[attr-defined]
