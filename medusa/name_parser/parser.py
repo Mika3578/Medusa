@@ -8,6 +8,7 @@ import time
 from collections import OrderedDict
 
 import guessit
+from guessit.api import GuessitException
 
 from medusa import (
     common,
@@ -284,7 +285,13 @@ class NameParser(object):
         return [], []
 
     def _parse_string(self, name):
-        guess = guessit.guessit(name, dict(show_type=self.show_type))
+        try:
+            guess = guessit.guessit(name, dict(show_type=self.show_type))
+        except GuessitException as error:
+            # Keep one unparsable name from aborting its caller (backlog search, renaming, ...).
+            cause = error.__cause__ or error
+            log.warning('GuessIt failed to parse {name}: {error!r}', {'name': name, 'error': cause})
+            raise InvalidNameException('Unable to parse {0}: internal GuessIt error'.format(name)) from error
 
         result = self.to_parse_result(name, guess)
         search_series = helpers.get_show(result.series_name, self.try_indexers) if not self.naming_pattern else None
