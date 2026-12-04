@@ -40,6 +40,12 @@ time_regex = re.compile(r'(?P<hour>\d{1,2})(?:[:.](?P<minute>\d{2})?)? ?(?P<meri
 network_dict = None
 missing_network_timezones = set()
 
+# Networks missing from the remote network_timezones.txt, keyed by casefolded name.
+# The remote list wins whenever it knows the network.
+local_network_timezones = {
+    'planète+': 'Europe/Paris',
+}
+
 session = MedusaSafeSession()
 
 
@@ -136,6 +142,8 @@ def get_network_timezone(network, _network_dict):
     """
     # Get the name of the networks timezone from _network_dict
     network_tz_name = _network_dict.get(network)
+    if not network_tz_name and network:
+        network_tz_name = local_network_timezones.get(network.casefold())
     network_tz = tz.gettz(network_tz_name) if network_tz_name else None
 
     if network_tz is None and network and network not in missing_network_timezones:
