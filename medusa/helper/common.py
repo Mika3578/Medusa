@@ -11,7 +11,10 @@ from fnmatch import fnmatch
 
 from medusa import app
 
+from requests.compat import urljoin
+
 from six import PY3, text_type
+from six.moves.urllib.parse import urlsplit, urlunsplit
 
 
 log = logging.getLogger(__name__)
@@ -335,6 +338,36 @@ def try_int(candidate, default_value=0):
             stack_trace = traceback.format_stack(limit=10)[:-2]
             log.exception('Casting to int failed.\nStack trace:\n{0}'.format(''.join(stack_trace)))
         return default_value
+
+
+def build_api_url(base_url, api_path='api'):
+    """
+    Build the url of an api endpoint, based on a provider's base url.
+
+    ``urljoin()`` replaces the last path segment of the base url when it does not end with a slash.
+    For example: ``urljoin('http://host/indexer/amule', 'api')`` returns ``http://host/indexer/api``.
+    Normalizing the base url to end with a slash makes sure the configured base path is preserved.
+
+    A base url whose path already ends with the api path is returned unchanged (query string kept).
+    Otherwise the api path is appended to the path and any query string is preserved.
+
+    :param base_url: the base url of the provider, as configured by the user
+    :param api_path: the path of the api endpoint, relative to the base url
+    :return: the url of the api endpoint
+    """
+    base_url = (base_url or '').strip()
+    if not base_url:
+        return base_url
+
+    parts = urlsplit(base_url)
+    path = parts.path or ''
+    if path.rstrip('/').endswith('/' + api_path):
+        return base_url
+
+    joined = urljoin(urlunsplit((parts.scheme, parts.netloc, path.rstrip('/') + '/', '', '')), api_path)
+    joined_parts = urlsplit(joined)
+    return urlunsplit((joined_parts.scheme, joined_parts.netloc, joined_parts.path,
+                       parts.query, parts.fragment))
 
 
 def episode_num(season=None, episode=None, numbering='standard'):
