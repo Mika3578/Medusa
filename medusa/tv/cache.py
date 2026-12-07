@@ -391,7 +391,7 @@ class Cache(object):
 
         return True
 
-    def add_cache_entry(self, search_result, parsed_result=None):
+    def add_cache_entry(self, search_result, parsed_result=None, log_url=True):
         """Add item into cache database."""
         if parsed_result is None:
             try:
@@ -443,7 +443,10 @@ class Cache(object):
 
             # Resolve duplicates when the batch is written, including results queued
             # before either writer has committed. Preserve the original date_added.
-            log.debug('Caching item: {0} for provider: {1} with url: {2}', name, self.provider_id, url)
+            if log_url:
+                log.debug('Caching item: {0} for provider: {1} with url: {2}', name, self.provider_id, url)
+            else:
+                log.debug('Caching item: {0} for provider: {1}', name, self.provider_id)
             return [
                 'INSERT INTO [{name}] '
                 '   (identifier, name, season, episodes, indexerid, url, time, quality, '

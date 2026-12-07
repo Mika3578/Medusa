@@ -29,7 +29,7 @@ def submission(request, monkeypatch):
     monkeypatch.setattr(app, 'NZB_METHOD', 'sabnzbd')
     monkeypatch.setattr(app, 'ALLOW_HIGH_PRIORITY', False)
     monkeypatch.setattr(sab, 'session', sab.MedusaSession())
-    result = Mock()
+    result = Mock(smart_backlog=False)
     result.name = 'Example.Show.S01E01'
     result.url = 'https://indexer.example/download/1'
     result.result_type = request.param
