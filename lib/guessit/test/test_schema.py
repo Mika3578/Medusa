@@ -42,7 +42,10 @@ def _corpus_inputs() -> list[str]:
 @functools.lru_cache(maxsize=1)
 def _load_generator() -> Any:
     """Import scripts/gen_schema.py (a standalone script, not an installed module)."""
-    spec = importlib.util.spec_from_file_location("gen_schema", ROOT / "scripts" / "gen_schema.py")
+    script = ROOT / "scripts" / "gen_schema.py"
+    if not script.is_file():
+        pytest.skip(f"{script} is not vendored in this checkout")
+    spec = importlib.util.spec_from_file_location("gen_schema", script)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)

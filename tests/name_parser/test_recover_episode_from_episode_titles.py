@@ -32,6 +32,15 @@ def test_recover_does_not_promote_ambiguous_numeric_titles(release):
     assert 'episode' not in result
 
 
+def test_recover_ignores_non_ascii_digit_title_under_season_folder():
+    """A Unicode digit such as ``²`` must not reach ``int()`` and abort parsing."""
+    result = guessit('Show Name/Season 2/Show Name - Pilot - ².mkv', cached=False)
+    assert result.get('title') == 'Show Name'
+    assert result.get('season') == 2
+    assert 'episode' not in result
+    assert 'absolute_episode' not in result
+
+
 def test_recover_does_not_steal_existing_episode_for_numeric_title():
     """An already identified episode keeps a trailing numeric title as title text."""
     result = guessit('Movie.Name.S01E01 - 1984.mkv', cached=False)
