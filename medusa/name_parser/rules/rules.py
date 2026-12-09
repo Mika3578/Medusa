@@ -253,6 +253,70 @@ class FixInvalidAbsoluteReleaseGroups(Rule):
                 return to_remove, to_append
 
 
+class RecoverEpisodeFromEpisodeTitles(Rule):
+    """Recover episode identity when GuessIt parks an absolute number in episode_title.
+
+    GuessIt 4.5.5 can emit ``episode_title=['Stardust Crusaders', '12']`` for anime-style
+    ``Title - Subtitle - 12`` releases under a season folder. ``AvoidMultipleValuesRule``
+    then discards every episode_title, leaving season without episode.
+
+    Promote digit-only episode_title values to episode (and absolute_episode when useful)
+    and reclassify non-digit episode_title values as alternative_title before aliases run.
+    """
+
+    priority = POST_PROCESS
+    consequence = [RemoveMatch, AppendMatch]
+
+    def when(self, matches, context):
+        """Evaluate the rule."""
+        if matches.named('episode'):
+            return
+
+        episode_titles = matches.named('episode_title')
+        if not episode_titles:
+            return
+
+        numeric = [
+            match for match in episode_titles
+            if str(match.value).isdigit()
+        ]
+        textual = [
+            match for match in episode_titles
+            if not str(match.value).isdigit()
+        ]
+        if not numeric:
+            return
+
+        to_remove = []
+        to_append = []
+
+        # Prefer the right-most numeric token (``... - 12``).
+        absolute_candidate = numeric[-1]
+        episode = copy.copy(absolute_candidate)
+        episode.name = 'episode'
+        episode.value = int(absolute_candidate.value)
+        to_append.append(episode)
+        to_remove.append(absolute_candidate)
+
+        is_anime = context.get('show_type') == 'anime' or matches.tagged('anime')
+        if is_anime or not matches.named('season'):
+            absolute_episode = copy.copy(episode)
+            absolute_episode.name = 'absolute_episode'
+            to_append.append(absolute_episode)
+
+        for match in textual:
+            alternative_title = copy.copy(match)
+            alternative_title.name = 'alternative_title'
+            to_remove.append(match)
+            to_append.append(alternative_title)
+
+        # Extra numeric episode_title tokens are not episode numbers.
+        for match in numeric[:-1]:
+            to_remove.append(match)
+
+        return to_remove, to_append
+
+
 class CreateAliasWithAlternativeTitles(Rule):
     """Create alias property using alternative titles.
 
@@ -509,6 +573,14 @@ class FixTitlesThatExistOfYearNumbers(Rule):
 
             if fixed_year:
                 to_append.append(fixed_year)
+
+        # Drop a year that only duplicates an already-correct numeric title.
+        # GuessIt 4.5.5 can keep folder years like /1923/... alongside title=1923.
+        for year in matches.named('year'):
+            if year in to_remove:
+                continue
+            if any(str(title.value) == str(year.value) for title in matches.named('title')):
+                to_remove.append(year)
 
         return to_remove, to_append
 
@@ -2660,6 +2732,7 @@ def rules():
         PartsAsEpisodeNumbers,
         RemoveInvalidEpisodeSeparator,
         SeasonDashEpisodeNumbers,
+        RecoverEpisodeFromEpisodeTitles,
         CreateAliasWithAlternativeTitles,
         CreateAliasWithCountryOrYear,
         FixTitlesThatExistOfAbsoluteEpisodeNumbers,
