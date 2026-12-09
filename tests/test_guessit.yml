@@ -2080,11 +2080,9 @@
 # Corner Case: Episode 2 with a number after it
 ? "[GroupName].Show.Name.-.02.5.(Special).[BD.1080p]"
 : options: {show_type: anime}
-  # GuessIt 4.5.5: keep half-episode fraction out of absolute numbering (02.5 -> ep 2).
+  # GuessIt 4.5.5 collapses 02.5 -> episode 2; Medusa drops that claim for Specials
+  # so a half-episode cannot replace the real episode 2.
   title: Show Name
-  absolute_episode: 2
-  episode: 2
-  episode_title: '5'
   episode_details: Special
   screen_size: 1080p
   source: BDRip
@@ -4254,7 +4252,6 @@
 : title: Show Name
   absolute_episode: [476, 477, 478, 479]
   episode: [476, 477, 478, 479]
-  season: 2007
   year: 2007
   release_group: HorribleSubs
   source: Web
@@ -4266,7 +4263,6 @@
 : title: Show Name
   episode: 7
   absolute_episode: 7
-  season: 2016
   year: 2016
   release_group: RH
   language: en
@@ -4279,7 +4275,6 @@
 : title: Show! Name 2
   absolute_episode: 10
   episode: 10
-  season: 2016
   year: 2016
   release_group: HorribleSubs
   source: Web
@@ -4734,11 +4729,10 @@
   container: mkv
   type: episode
 
-# Parent-folder year must not remove a weak episode from the filename.
+# Parent-folder year must keep the filename episode and must not become a season.
 ? Show (2019)/Show - 12.mkv
 : title: Show
   year: 2019
-  season: 2019
   episode: 12
   container: mkv
   type: episode
@@ -4746,8 +4740,16 @@
 ? Show Name (2019)/Show Name - 12.mkv
 : title: Show Name
   year: 2019
-  season: 2019
   episode: 12
+  container: mkv
+  type: episode
+
+# Explicit year-based season markers remain valid.
+? Show.Name.S2016E01.mkv
+: title: Show Name
+  year: 2016
+  season: 2016
+  episode: 1
   container: mkv
   type: episode
 

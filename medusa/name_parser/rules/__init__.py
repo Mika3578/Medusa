@@ -4,8 +4,7 @@
 """Guessit customization."""
 from __future__ import unicode_literals
 
-from guessit import api as guessit_api
-from guessit.api import default_api
+from guessit.api import GuessItApi, default_api
 from guessit.rules import rebulk_builder as upstream_rebulk_builder
 
 from medusa.name_parser.rules.expected_patch import apply_expected_value_patch
@@ -38,6 +37,16 @@ def rebulk_builder(config):
     return rebulk
 
 
-# Default configure/guessit path imports ``rebulk_builder`` from ``guessit.api``.
-guessit_api.rebulk_builder = rebulk_builder
+_original_configure = GuessItApi._configure
+
+
+def _configure_with_medusa_rules(self, options=None, rules_builder=None, force=False,
+                                  sanitize_options=True):
+    """Inject Medusa's builder for ``default_api`` only; leave other instances stock."""
+    if rules_builder is None and self is default_api:
+        rules_builder = rebulk_builder
+    return _original_configure(self, options, rules_builder, force, sanitize_options)
+
+
+GuessItApi._configure = _configure_with_medusa_rules
 default_api.configure({}, force=True)

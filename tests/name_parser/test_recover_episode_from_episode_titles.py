@@ -1,6 +1,8 @@
 # coding=utf-8
-"""Regression coverage for anime ``Title - Subtitle - 12`` under season folders."""
+"""Coverage for RecoverEpisodeFromEpisodeTitles and related anime paths."""
 from __future__ import unicode_literals
+
+import pytest
 
 from medusa.name_parser.guessit_parser import guessit
 
@@ -17,3 +19,21 @@ def test_season_folder_keeps_absolute_style_episode_after_subtitle():
     assert result.get('season') == 2
     assert result.get('episode') == 12
     assert result.get('alternative_title') == 'Stardust Crusaders'
+
+
+@pytest.mark.parametrize('release', [
+    'Show Name - 1984.mkv',
+    'Show Name - 2025.mkv',
+    'Show Name - ².mkv',
+])
+def test_recover_does_not_promote_ambiguous_numeric_titles(release):
+    """Lone year-like or non-ASCII digit titles must not become episodes."""
+    result = guessit(release, cached=False)
+    assert 'episode' not in result
+
+
+def test_recover_does_not_steal_existing_episode_for_numeric_title():
+    """An already identified episode keeps a trailing numeric title as title text."""
+    result = guessit('Movie.Name.S01E01 - 1984.mkv', cached=False)
+    assert result.get('season') == 1
+    assert result.get('episode') == 1
