@@ -310,8 +310,10 @@ class GuessItApi:
                 if force or not self.rebulk or not self.advanced_config or self.advanced_config != advanced_config:
                     # Build into locals first: a failed rules_builder must not leave the new
                     # advanced_config cached against the previous rebulk.
+                    # Builders mutate the config they receive; keep an untouched snapshot so the
+                    # next comparison does not see a spurious change and rebuild on every call.
                     built_config = deepcopy(advanced_config)
-                    built_rebulk = rules_builder(built_config)
+                    built_rebulk = rules_builder(deepcopy(advanced_config))
                     self.advanced_config = built_config
                     self.rebulk = built_rebulk
                 assert self.rebulk is not None

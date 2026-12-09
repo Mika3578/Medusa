@@ -41,7 +41,7 @@ _original_configure = GuessItApi._configure
 
 
 def _configure_with_medusa_rules(self, options=None, rules_builder=None, force=False,
-                                  sanitize_options=True):
+                                 sanitize_options=True):
     """Inject Medusa's builder for ``default_api`` only; leave other instances stock."""
     if rules_builder is None and self is default_api:
         rules_builder = rebulk_builder

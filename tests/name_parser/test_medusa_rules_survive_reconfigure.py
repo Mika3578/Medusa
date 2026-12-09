@@ -54,6 +54,28 @@ def test_advanced_config_rebuild_keeps_medusa_rules_once():
     assert result.get('episode') == 1
 
 
+def test_repeated_parses_do_not_rebuild_rules(monkeypatch):
+    """Same options must reuse the built rebulk instead of rebuilding on every parse."""
+    import medusa.name_parser.rules as medusa_rules
+
+    builds = []
+    real_builder = medusa_rules.rebulk_builder
+
+    def counting_builder(config):
+        builds.append(config)
+        return real_builder(config)
+
+    monkeypatch.setattr(medusa_rules, 'rebulk_builder', counting_builder)
+    default_api.configure({'type': 'episode'}, force=True)
+    guessit('Show.Name.S01E01.mkv', cached=False)
+    builds.clear()
+
+    for number in range(2, 6):
+        guessit('Show.Name.S01E{0:02d}.mkv'.format(number), cached=False)
+
+    assert builds == []
+
+
 def test_fresh_guessit_api_stays_stock():
     """Other GuessItApi instances must not inherit Medusa's builder."""
     stock = GuessItApi()
