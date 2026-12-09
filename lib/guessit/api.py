@@ -308,8 +308,12 @@ class GuessItApi:
             if configured is None:
                 advanced_config = merge_options(config.get("advanced_config"), options.get("advanced_config"))
                 if force or not self.rebulk or not self.advanced_config or self.advanced_config != advanced_config:
-                    self.advanced_config = deepcopy(advanced_config)
-                    self.rebulk = rules_builder(advanced_config)
+                    # Build into locals first: a failed rules_builder must not leave the new
+                    # advanced_config cached against the previous rebulk.
+                    built_config = deepcopy(advanced_config)
+                    built_rebulk = rules_builder(built_config)
+                    self.advanced_config = built_config
+                    self.rebulk = built_rebulk
                 assert self.rebulk is not None
                 configured = _Configured(config, self.advanced_config, self.rebulk, merge_options(config, options))
             if key is not None:

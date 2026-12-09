@@ -60,9 +60,16 @@ def overlay_config_enums(base: dict[str, Any], properties: dict[str, Any]) -> di
         if name in schema:
             continue
         members = _enum_values(values)
-        numeric = bool(members) and all(isinstance(item, int) and not isinstance(item, bool) for item in members)
+        if members and all(isinstance(item, bool) for item in members):
+            inferred_type = ["boolean"]
+        elif members and all(isinstance(item, int) and not isinstance(item, bool) for item in members):
+            inferred_type = ["number"]
+        elif members and all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in members):
+            inferred_type = ["number"]
+        else:
+            inferred_type = ["string"]
         entry: dict[str, Any] = {
-            "type": ["number"] if numeric else ["string"],
+            "type": inferred_type,
             "array": False,
             "scalar": True,
         }

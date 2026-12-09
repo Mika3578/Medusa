@@ -593,10 +593,15 @@ class TitleWordAtTitlePosition(Rule):
             if not anchor or candidate.start >= anchor.start:
                 continue
             previous = matches.previous(candidate, lambda m: not m.private and not m.tagged("title-word"), 0)
+            # Only a glued technical run keeps the title-word as a property
+            # ("Movie.AAC2.0.2008": channels after codec). A country/language tag before a
+            # title-word must not block reclaiming it ("US.Opus.2025" -> title Opus).
             if (
                 previous
                 and previous.end >= filepart.start
                 and all(ch in seps for ch in input_string[previous.end : candidate.start])
+                and previous.name == "audio_codec"
+                and candidate.name == "audio_channels"
             ):
                 continue
             to_remove.append(candidate)

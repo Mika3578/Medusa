@@ -4735,6 +4735,23 @@
   container: mkv
   type: episode
 
+# Parent-folder year must not remove a weak episode from the filename.
+? Show (2019)/Show - 12.mkv
+: title: Show
+  year: 2019
+  season: 2019
+  episode: 12
+  container: mkv
+  type: episode
+
+? Show Name (2019)/Show Name - 12.mkv
+: title: Show Name
+  year: 2019
+  season: 2019
+  episode: 12
+  container: mkv
+  type: episode
+
 # Alphanumeric glued before Sx-yy: lookbehind must reject (no invented season)
 ? PrefixS2-01 - Episode Title.mkv
 : title: PrefixS2

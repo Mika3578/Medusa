@@ -1141,10 +1141,12 @@ class RemoveWeakIfMovie(Rule):
     """
     Remove weak-episode tagged matches if it seems to be a movie.
 
-    A year in the part is a movie signal strong enough to drop the weak readings, whatever the
-    requested type: forcing `type=episode` must not turn the leading number of a title into an
-    episode ("12.Angry.Men.1957" stays "12 Angry Men" + year 1957). Weak matches carrying an
-    explicit marker ("Episodio 13") are numbered on purpose and stay (#939).
+    A year in the same filepart is a movie signal strong enough to drop the weak readings,
+    whatever the requested type: forcing `type=episode` must not turn the leading number of a
+    title into an episode ("12.Angry.Men.1957" stays "12 Angry Men" + year 1957). A year only in
+    a parent folder does not strip a weak episode from the filename
+    ("Show (2019)/Show - 12.mkv"). Weak matches carrying an explicit marker ("Episodio 13") are
+    numbered on purpose and stay (#939).
     """
 
     priority = 64
@@ -1174,33 +1176,36 @@ class RemoveWeakIfMovie(Rule):
     def when(self, matches: Matches, context: dict[str, Any] | None) -> Any:
         to_remove: list[Match] = []
         to_ignore: set[Match] = set()
-        remove = False
         for filepart in matches.markers.named("path"):
             year = matches.range(filepart.start, filepart.end, predicate=lambda m: m.name == "year", index=0)
-            if year:
-                remove = True
-                next_match = matches.range(year.end, filepart.end, predicate=lambda m: m.private, index=0)
-                if (
-                    next_match
-                    and not matches.holes(year.end, next_match.start, predicate=lambda m: (m.raw or "").strip(seps))
-                    and not matches.at_match(next_match, predicate=lambda m: m.name == "year")
-                ):
-                    to_ignore.add(next_match.initiator)
+            if not year:
+                continue
 
-                to_ignore.update(
-                    matches.range(
-                        filepart.start, filepart.end, predicate=lambda m: len(m.children.named("episode")) > 1
-                    )
+            next_match = matches.range(year.end, filepart.end, predicate=lambda m: m.private, index=0)
+            if (
+                next_match
+                and not matches.holes(year.end, next_match.start, predicate=lambda m: (m.raw or "").strip(seps))
+                and not matches.at_match(next_match, predicate=lambda m: m.name == "year")
+            ):
+                to_ignore.add(next_match.initiator)
+
+            to_ignore.update(
+                matches.range(
+                    filepart.start, filepart.end, predicate=lambda m: len(m.children.named("episode")) > 1
                 )
+            )
 
-                to_remove.extend(matches.conflicting(year))
-        if remove:
+            to_remove.extend(matches.conflicting(year))
+            # Keep removal inside the year-bearing filepart. A parent folder year must not
+            # strip a weak episode from the filename ("Show (2019)/Show - 12.mkv").
             to_remove.extend(
-                matches.tagged(
-                    "weak-episode",
+                matches.range(
+                    filepart.start,
+                    filepart.end,
                     predicate=(
                         lambda m: (
-                            m.initiator not in to_ignore
+                            "weak-episode" in m.tags
+                            and m.initiator not in to_ignore
                             and "anime" not in m.tags
                             and not self._is_numbered_on_purpose(matches, m)
                         )

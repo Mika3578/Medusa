@@ -67,12 +67,17 @@ def test_forcing_the_inferred_type_is_a_no_op() -> None:
             "Mastercook Italia - Stagione 6 (2016) 720p Episodio 13 spyro.mkv",
             {"season": 6, "episode": 13, "year": 2016},
         ),
+        # A parent-folder year must not strip a weak episode from the filename.
+        ("Show (2019)/Show - 12.mkv", {"title": "Show", "year": 2019, "episode": 12}),
+        ("Show Name (2019)/Show Name - 12.mkv", {"title": "Show Name", "year": 2019, "episode": 12}),
     ],
 )
 def test_forced_episode_keeps_year_anchored_properties(name: str, expected: dict[str, object]) -> None:
     result = guessit(name, {"type": "episode"})
     for prop, value in expected.items():
         assert result.get(prop) == value, f"{prop}: {result.get(prop)!r} != {value!r} in {dict(result)}"
+    if "episode" not in expected:
+        assert "episode" not in result, f"unexpected episode in {dict(result)}"
 
 
 def marker_names(word_key: str) -> list[str]:

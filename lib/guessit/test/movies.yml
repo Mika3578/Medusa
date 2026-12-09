@@ -2157,6 +2157,13 @@
   year: 2025
   -audio_codec: Opus
 
+# A country tag before a title-word must not keep Opus as audio_codec.
+? US.Opus.2025.mkv
+: title: Opus
+  country: US
+  year: 2025
+  -audio_codec: Opus
+
 # Lowercase (scene style): title-word is still reclaimed at the start, end and middle.
 ? opus.2025.1080p.web-dl.ddp5.1.atmos.h265-aoc.mkv
 : title: opus
@@ -2227,7 +2234,8 @@
 
 # The same release with the type forced: the number keeps its resolution reading even when the
 # weak-episode patterns are off, so no orphan season is left behind (#937).
-? Les.Profs.2013.FRENCH.AC3.1080.x264-Ox
+# Distinct keys: OrderedDictYAMLLoader overwrites duplicate filename keys.
+? +Les.Profs.2013.FRENCH.AC3.1080.x264-Ox
 : options: --type movie
   title: Les Profs
   year: 2013
@@ -2236,7 +2244,7 @@
   release_group: Ox
   -season: 1080
 
-? Movie.Name.2013.720.x264-Ox.mkv
+? +Movie.Name.2013.720.x264-Ox.mkv
 : options: --type movie
   title: Movie Name
   year: 2013
