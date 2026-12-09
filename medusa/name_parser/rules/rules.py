@@ -253,6 +253,202 @@ class FixInvalidAbsoluteReleaseGroups(Rule):
                 return to_remove, to_append
 
 
+class RemoveProductionYearAsSeason(Rule):
+    """Drop a season that is only a parenthetical production year.
+
+    GuessIt may emit both ``year`` and ``season`` on the same ``(2019)`` span.
+    Without an explicit season marker (``S2016E01``, ``Season 01``), that season
+    is not a real season number and must not become Medusa ``S2019Exx``.
+
+    Bare trailing years such as ``Show.Name.E02.2010`` are left unchanged.
+    Keep genuine year-based seasons that carry ``SxxExx`` or a season marker.
+    """
+
+    priority = POST_PROCESS
+    consequence = RemoveMatch
+
+    @staticmethod
+    def _is_parenthetical_year(matches, year_match):
+        text = matches.input_string or ''
+        start = year_match.start
+        end = year_match.end
+        segment = text[start:end]
+        # GuessIt may include the parentheses in the year span: ``(2019)``.
+        if segment.startswith('(') and ')' in segment:
+            return True
+        return start > 0 and end < len(text) and text[start - 1] == '(' and text[end] == ')'
+
+    def when(self, matches, context):
+        """Evaluate the rule."""
+        years = [
+            year for year in matches.named('year')
+            if self._is_parenthetical_year(matches, year)
+        ]
+        if not years:
+            return
+
+        year_spans = {(year.start, year.end, year.value) for year in years}
+        to_remove = []
+        for season in matches.named('season'):
+            if (season.start, season.end, season.value) not in year_spans:
+                continue
+            if 'SxxExx' in season.tags:
+                continue
+            initiator = season.initiator
+            if initiator is not None and (
+                'SxxExx' in (initiator.tags or [])
+                or initiator.children.named('seasonMarker')
+            ):
+                continue
+            to_remove.append(season)
+        return to_remove
+
+
+class RecoverEpisodeFromEpisodeTitles(Rule):
+    """Recover episode identity when GuessIt parks an absolute number in episode_title.
+
+    GuessIt 4.5.5 can emit ``episode_title=['Stardust Crusaders', '12']`` for anime-style
+    ``Title - Subtitle - 12`` releases under a season folder. ``AvoidMultipleValuesRule``
+    then discards every episode_title, leaving season without episode.
+
+    Only ASCII digit tokens in the filename are promoted, and only when the release
+    already has a season (folder/Sxx) plus a non-numeric episode_title sibling, or the
+    show is anime. Production years and Unicode ``isdigit()`` edge cases are ignored.
+    """
+
+    priority = POST_PROCESS
+    consequence = [RemoveMatch, AppendMatch]
+    ascii_digits = re.compile(r'^[0-9]+$')
+
+    def _parse_episode_number(self, value):
+        """Return an int episode number, or None when the token is unsafe."""
+        text = str(value)
+        if not self.ascii_digits.match(text):
+            return None
+        try:
+            number = int(text, 10)
+        except (TypeError, ValueError):
+            return None
+        # Reject production-year shaped values for non-absolute recovery.
+        if 1900 <= number <= 2100:
+            return None
+        if number < 1 or number > 9999:
+            return None
+        return number
+
+    def when(self, matches, context):
+        """Evaluate the rule."""
+        if matches.named('episode'):
+            return
+
+        episode_titles = matches.named('episode_title')
+        if not episode_titles:
+            return
+
+        fileparts = matches.markers.named('path')
+        final_part = fileparts[-1] if fileparts else None
+
+        def in_filename(match):
+            if final_part is None:
+                return True
+            return match.start >= final_part.start and match.end <= final_part.end
+
+        numeric = []
+        textual = []
+        for match in episode_titles:
+            if not in_filename(match):
+                continue
+            if self.ascii_digits.match(str(match.value)):
+                numeric.append(match)
+            else:
+                textual.append(match)
+        if not numeric:
+            return
+
+        is_anime = context.get('show_type') == 'anime' or matches.tagged('anime')
+        # Require a season context or anime absolute-style naming; do not promote
+        # a lone numeric title such as ``Show Name - 1984``.
+        if not is_anime and not matches.named('season'):
+            return
+        # Prefer ``Title - Subtitle - 12`` (textual sibling present) over a lone number.
+        if not is_anime and not textual:
+            return
+
+        # Prefer the right-most numeric token (``... - 12``).
+        absolute_candidate = numeric[-1]
+        episode_number = self._parse_episode_number(absolute_candidate.value)
+        if episode_number is None:
+            # Anime absolute numbers may legitimately be year-sized; allow anime only.
+            if not is_anime:
+                return
+            text = str(absolute_candidate.value)
+            if not self.ascii_digits.match(text):
+                return
+            try:
+                episode_number = int(text, 10)
+            except (TypeError, ValueError):
+                return
+            if episode_number < 1 or episode_number > 9999:
+                return
+
+        to_remove = []
+        to_append = []
+
+        episode = copy.copy(absolute_candidate)
+        episode.name = 'episode'
+        episode.value = episode_number
+        to_append.append(episode)
+        to_remove.append(absolute_candidate)
+
+        if is_anime or not matches.named('season'):
+            absolute_episode = copy.copy(episode)
+            absolute_episode.name = 'absolute_episode'
+            to_append.append(absolute_episode)
+
+        for match in textual:
+            alternative_title = copy.copy(match)
+            alternative_title.name = 'alternative_title'
+            to_remove.append(match)
+            to_append.append(alternative_title)
+
+        # Extra numeric episode_title tokens are not episode numbers.
+        for match in numeric[:-1]:
+            to_remove.append(match)
+
+        return to_remove, to_append
+
+
+class RejectCollapsedFractionalAnimeSpecial(Rule):
+    """Do not let GuessIt 4.5.5 collapse ``02.5`` specials into episode ``2``.
+
+    Upstream keeps the integer part and parks the fraction in ``episode_title``.
+    That can replace the real episode 2. When the release is marked Special and the
+    leftover title is a single ASCII digit, drop the collapsed episode numbers.
+    """
+
+    priority = POST_PROCESS
+    consequence = RemoveMatch
+
+    def when(self, matches, context):
+        """Evaluate the rule."""
+        is_anime = context.get('show_type') == 'anime' or matches.tagged('anime')
+        if not is_anime:
+            return
+        if not matches.named('episode_details', predicate=lambda match: match.value == 'Special'):
+            return
+        titles = matches.named('episode_title')
+        if len(titles) != 1:
+            return
+        leftover = str(titles[0].value)
+        if not re.match(r'^[0-9]$', leftover):
+            return
+        to_remove = []
+        to_remove.extend(matches.named('episode'))
+        to_remove.extend(matches.named('absolute_episode'))
+        to_remove.extend(titles)
+        return to_remove or None
+
+
 class CreateAliasWithAlternativeTitles(Rule):
     """Create alias property using alternative titles.
 
@@ -509,6 +705,14 @@ class FixTitlesThatExistOfYearNumbers(Rule):
 
             if fixed_year:
                 to_append.append(fixed_year)
+
+        # Drop a year that only duplicates an already-correct numeric title.
+        # GuessIt 4.5.5 can keep folder years like /1923/... alongside title=1923.
+        for year in matches.named('year'):
+            if year in to_remove:
+                continue
+            if any(str(title.value) == str(year.value) for title in matches.named('title')):
+                to_remove.append(year)
 
         return to_remove, to_append
 
@@ -2659,7 +2863,10 @@ def rules():
         OnePreGroupAsMultiEpisode,
         PartsAsEpisodeNumbers,
         RemoveInvalidEpisodeSeparator,
+        RemoveProductionYearAsSeason,
         SeasonDashEpisodeNumbers,
+        RecoverEpisodeFromEpisodeTitles,
+        RejectCollapsedFractionalAnimeSpecial,
         CreateAliasWithAlternativeTitles,
         CreateAliasWithCountryOrYear,
         FixTitlesThatExistOfAbsoluteEpisodeNumbers,
